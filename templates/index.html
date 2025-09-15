@@ -1,0 +1,721 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Enhanced Research Assistant</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.2/socket.io.js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            color: #333;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 20px;
+            display: grid;
+            grid-template-columns: 1fr 2fr 1fr;
+            grid-template-rows: auto 1fr;
+            gap: 20px;
+            height: 100vh;
+        }
+
+        .header {
+            grid-column: 1 / -1;
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            border-radius: 15px;
+            padding: 20px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
+            text-align: center;
+        }
+
+        .header h1 {
+            color: #4a5568;
+            margin-bottom: 10px;
+            font-size: 2.5em;
+        }
+
+        .header .subtitle {
+            color: #718096;
+            font-size: 1.1em;
+        }
+
+        .status-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-top: 15px;
+            padding: 10px;
+            background: rgba(0, 0, 0, 0.05);
+            border-radius: 8px;
+        }
+
+        .status-indicator {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .status-dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: #ef4444;
+            animation: pulse 2s infinite;
+        }
+
+        .status-dot.ready {
+            background: #10b981;
+        }
+
+        .status-dot.processing {
+            background: #f59e0b;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        .sidebar {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            border-radius: 15px;
+            padding: 20px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
+            overflow-y: auto;
+        }
+
+        .sidebar h3 {
+            color: #4a5568;
+            margin-bottom: 15px;
+            font-size: 1.3em;
+            border-bottom: 2px solid #e2e8f0;
+            padding-bottom: 8px;
+        }
+
+        .quick-actions {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            margin-bottom: 25px;
+        }
+
+        .btn {
+            padding: 12px 16px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 500;
+            transition: all 0.3s ease;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            text-decoration: none;
+            text-align: center;
+            justify-content: center;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+
+        .btn-secondary {
+            background: #f7fafc;
+            color: #4a5568;
+            border: 1px solid #e2e8f0;
+        }
+
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+        }
+
+        .btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .main-content {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            border-radius: 15px;
+            padding: 20px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
+            display: flex;
+            flex-direction: column;
+        }
+
+        .chat-container {
+            flex: 1;
+            overflow-y: auto;
+            margin-bottom: 20px;
+            padding: 15px;
+            background: #f8fafc;
+            border-radius: 10px;
+            border: 1px solid #e2e8f0;
+        }
+
+        .message {
+            margin-bottom: 20px;
+            padding: 15px;
+            border-radius: 12px;
+            max-width: 85%;
+            word-wrap: break-word;
+        }
+
+        .message.user {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            margin-left: auto;
+            border-bottom-right-radius: 4px;
+        }
+
+        .message.assistant {
+            background: white;
+            border: 1px solid #e2e8f0;
+            border-bottom-left-radius: 4px;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
+        }
+
+        .message.system {
+            background: #fef3c7;
+            border: 1px solid #f59e0b;
+            text-align: center;
+            margin: 10px auto;
+            max-width: 60%;
+            font-style: italic;
+        }
+
+        .message.error {
+            background: #fee2e2;
+            border: 1px solid #ef4444;
+            color: #dc2626;
+        }
+
+        .message-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+            font-size: 0.9em;
+            opacity: 0.8;
+        }
+
+        .input-container {
+            display: flex;
+            gap: 10px;
+            align-items: flex-end;
+        }
+
+        .input-wrapper {
+            flex: 1;
+            position: relative;
+        }
+
+        #commandInput {
+            width: 100%;
+            padding: 15px;
+            border: 2px solid #e2e8f0;
+            border-radius: 10px;
+            font-size: 16px;
+            resize: vertical;
+            min-height: 50px;
+            max-height: 150px;
+            font-family: inherit;
+            transition: border-color 0.3s ease;
+        }
+
+        #commandInput:focus {
+            outline: none;
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        }
+
+        .input-hint {
+            position: absolute;
+            top: -25px;
+            left: 0;
+            font-size: 12px;
+            color: #718096;
+            font-style: italic;
+        }
+
+        .context-panel {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            border-radius: 15px;
+            padding: 20px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
+            overflow-y: auto;
+        }
+
+        .context-summary {
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+            padding: 15px;
+            margin-bottom: 20px;
+            font-family: 'Courier New', monospace;
+            font-size: 13px;
+            white-space: pre-wrap;
+        }
+
+        .paper-input-modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.5);
+            z-index: 1000;
+            backdrop-filter: blur(5px);
+        }
+
+        .modal-content {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: white;
+            padding: 30px;
+            border-radius: 15px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            max-width: 600px;
+            width: 90%;
+        }
+
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+
+        .modal-close {
+            background: none;
+            border: none;
+            font-size: 24px;
+            cursor: pointer;
+            color: #718096;
+        }
+
+        .form-group {
+            margin-bottom: 20px;
+        }
+
+        .form-group label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: 500;
+            color: #4a5568;
+        }
+
+        .form-group input,
+        .form-group textarea {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid #e2e8f0;
+            border-radius: 8px;
+            font-size: 14px;
+            font-family: inherit;
+        }
+
+        .form-group textarea {
+            min-height: 120px;
+            resize: vertical;
+        }
+
+        .loading {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #667eea;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .command-suggestions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-bottom: 15px;
+        }
+
+        .suggestion-chip {
+            background: #e2e8f0;
+            color: #4a5568;
+            padding: 6px 12px;
+            border-radius: 20px;
+            font-size: 12px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        .suggestion-chip:hover {
+            background: #cbd5e0;
+            transform: translateY(-1px);
+        }
+
+        @media (max-width: 1200px) {
+            .container {
+                grid-template-columns: 1fr;
+                grid-template-rows: auto auto 1fr auto;
+            }
+            
+            .sidebar {
+                order: 4;
+            }
+            
+            .context-panel {
+                order: 2;
+            }
+            
+            .main-content {
+                order: 3;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1><i class="fas fa-microscope"></i> Enhanced Research Assistant</h1>
+            <p class="subtitle">AI-Powered Research Paper Analysis & Discovery</p>
+            <div class="status-bar">
+                <div class="status-indicator">
+                    <div class="status-dot" id="statusDot"></div>
+                    <span id="statusText">Connecting...</span>
+                </div>
+                <div class="session-info">
+                    <span id="sessionId">No Session</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="sidebar">
+            <h3><i class="fas fa-rocket"></i> Quick Actions</h3>
+            <div class="quick-actions">
+                <button class="btn btn-primary" onclick="showAddPaperModal()">
+                    <i class="fas fa-plus"></i> Add Paper
+                </button>
+                <button class="btn btn-secondary" onclick="executeCommand('summary')">
+                    <i class="fas fa-chart-line"></i> Get Summary
+                </button>
+                <button class="btn btn-secondary" onclick="executeCommand('context')">
+                    <i class="fas fa-info-circle"></i> Show Context
+                </button>
+                <button class="btn btn-secondary" onclick="saveContext()">
+                    <i class="fas fa-save"></i> Save Context
+                </button>
+                <button class="btn btn-secondary" onclick="loadContext()">
+                    <i class="fas fa-folder-open"></i> Load Context
+                </button>
+            </div>
+
+            <h3><i class="fas fa-lightbulb"></i> Command Examples</h3>
+            <div class="command-suggestions">
+                <span class="suggestion-chip" onclick="setCommand('search transformer architecture')">search transformer</span>
+                <span class="suggestion-chip" onclick="setCommand('analyze methodology')">analyze methodology</span>
+                <span class="suggestion-chip" onclick="setCommand('authors Attention Is All You Need')">find authors</span>
+                <span class="suggestion-chip" onclick="setCommand('refine proposal')">refine proposal</span>
+                <span class="suggestion-chip" onclick="setCommand('explore deep learning')">explore topic</span>
+            </div>
+        </div>
+
+        <div class="main-content">
+            <div class="chat-container" id="chatContainer">
+                <div class="message system">
+                    <div class="message-header">
+                        <span><i class="fas fa-robot"></i> System</span>
+                        <span id="initTime"></span>
+                    </div>
+                    Welcome to the Enhanced Research Assistant! Initializing session...
+                </div>
+            </div>
+
+            <div class="input-container">
+                <div class="input-wrapper">
+                    <div class="input-hint">Type your research command or question...</div>
+                    <textarea id="commandInput" placeholder="e.g., search machine learning, add https://arxiv.org/abs/2301.00001, analyze methodology..." disabled></textarea>
+                </div>
+                <button class="btn btn-primary" id="sendBtn" onclick="sendCommand()" disabled>
+                    <i class="fas fa-paper-plane"></i> Send
+                </button>
+            </div>
+        </div>
+
+        <div class="context-panel">
+            <h3><i class="fas fa-database"></i> Research Context</h3>
+            <div class="context-summary" id="contextSummary">
+                No context loaded yet...
+            </div>
+        </div>
+    </div>
+
+    <!-- Add Paper Modal -->
+    <div class="paper-input-modal" id="paperModal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3><i class="fas fa-plus"></i> Add New Paper</h3>
+                <button class="modal-close" onclick="hideAddPaperModal()">&times;</button>
+            </div>
+            <div class="form-group">
+                <label for="paperInput">Paper Input:</label>
+                <textarea id="paperInput" placeholder="Enter arXiv URL (e.g., https://arxiv.org/abs/2301.00001), PDF file path, LaTeX content, or plain text..."></textarea>
+            </div>
+            <div style="display: flex; gap: 10px; justify-content: flex-end;">
+                <button class="btn btn-secondary" onclick="hideAddPaperModal()">Cancel</button>
+                <button class="btn btn-primary" onclick="addPaper()">
+                    <i class="fas fa-plus"></i> Add Paper
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // WebSocket connection
+        const socket = io();
+        let sessionId = null;
+        let isProcessing = false;
+
+        // Initialize the application
+        document.addEventListener('DOMContentLoaded', function() {
+            initializeSession();
+            setupEventListeners();
+            document.getElementById('initTime').textContent = new Date().toLocaleTimeString();
+        });
+
+        function setupEventListeners() {
+            // Enter key to send command
+            document.getElementById('commandInput').addEventListener('keydown', function(e) {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    sendCommand();
+                }
+            });
+
+            // Socket event listeners
+            socket.on('connected', function(data) {
+                sessionId = data.session_id;
+                document.getElementById('sessionId').textContent = `Session: ${sessionId.substring(0, 8)}...`;
+                updateStatus('connecting', 'Initializing...');
+            });
+
+            socket.on('session_initialized', function(data) {
+                updateStatus('ready', 'Ready');
+                document.getElementById('commandInput').disabled = false;
+                document.getElementById('sendBtn').disabled = false;
+                
+                if (data.context_loaded) {
+                    addMessage('system', 'Research context loaded successfully!', new Date());
+                    if (data.context_summary) {
+                        document.getElementById('contextSummary').textContent = data.context_summary;
+                    }
+                } else {
+                    addMessage('system', 'New research session started. You can now add papers and start exploring!', new Date());
+                }
+            });
+
+            socket.on('status_update', function(data) {
+                updateStatus(data.status, data.message);
+                isProcessing = data.status === 'processing';
+                document.getElementById('sendBtn').disabled = isProcessing;
+            });
+
+            socket.on('command_result', function(data) {
+                addMessage('user', data.command, new Date(data.timestamp));
+                addMessage('assistant', data.result, new Date(data.timestamp));
+                scrollToBottom();
+            });
+
+            socket.on('context_update', function(data) {
+                document.getElementById('contextSummary').textContent = data.summary;
+            });
+
+            socket.on('error', function(data) {
+                addMessage('error', data.message, new Date());
+                updateStatus('ready', 'Ready');
+                isProcessing = false;
+                document.getElementById('sendBtn').disabled = false;
+            });
+        }
+
+        function initializeSession() {
+            // Session is automatically created when WebSocket connects
+            // Just wait for the connection
+        }
+
+        function updateStatus(status, message) {
+            const statusDot = document.getElementById('statusDot');
+            const statusText = document.getElementById('statusText');
+            
+            statusDot.className = `status-dot ${status}`;
+            statusText.textContent = message;
+        }
+
+        function addMessage(type, content, timestamp) {
+            const chatContainer = document.getElementById('chatContainer');
+            const messageDiv = document.createElement('div');
+            messageDiv.className = `message ${type}`;
+            
+            const timeStr = timestamp.toLocaleTimeString();
+            const typeIcon = {
+                'user': 'fas fa-user',
+                'assistant': 'fas fa-robot',
+                'system': 'fas fa-cog',
+                'error': 'fas fa-exclamation-triangle'
+            }[type] || 'fas fa-comment';
+            
+            messageDiv.innerHTML = `
+                <div class="message-header">
+                    <span><i class="${typeIcon}"></i> ${type.charAt(0).toUpperCase() + type.slice(1)}</span>
+                    <span>${timeStr}</span>
+                </div>
+                <div>${formatMessage(content)}</div>
+            `;
+            
+            chatContainer.appendChild(messageDiv);
+            scrollToBottom();
+        }
+
+        function formatMessage(content) {
+            // Convert URLs to clickable links
+            const urlRegex = /(https?:\/\/[^\s]+)/g;
+            content = content.replace(urlRegex, '<a href="$1" target="_blank" style="color: #667eea; text-decoration: underline;">$1</a>');
+            
+            // Convert newlines to <br>
+            content = content.replace(/\n/g, '<br>');
+            
+            // Format markdown-style bold
+            content = content.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+            
+            return content;
+        }
+
+        function scrollToBottom() {
+            const chatContainer = document.getElementById('chatContainer');
+            chatContainer.scrollTop = chatContainer.scrollHeight;
+        }
+
+        function sendCommand() {
+            if (isProcessing) return;
+            
+            const input = document.getElementById('commandInput');
+            const command = input.value.trim();
+            
+            if (!command) return;
+            
+            socket.emit('execute_command', { command: command });
+            input.value = '';
+            input.style.height = 'auto';
+        }
+
+        function executeCommand(command) {
+            if (isProcessing) return;
+            socket.emit('execute_command', { command: command });
+        }
+
+        function setCommand(command) {
+            document.getElementById('commandInput').value = command;
+            document.getElementById('commandInput').focus();
+        }
+
+        function showAddPaperModal() {
+            document.getElementById('paperModal').style.display = 'block';
+            document.getElementById('paperInput').focus();
+        }
+
+        function hideAddPaperModal() {
+            document.getElementById('paperModal').style.display = 'none';
+            document.getElementById('paperInput').value = '';
+        }
+
+        function addPaper() {
+            const paperInput = document.getElementById('paperInput').value.trim();
+            if (!paperInput) return;
+            
+            socket.emit('add_paper', { paper_input: paperInput });
+            hideAddPaperModal();
+        }
+
+        async function saveContext() {
+            try {
+                const response = await fetch('/api/context/save', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ filename: 'research_context.json' })
+                });
+                
+                const data = await response.json();
+                if (data.status === 'saved') {
+                    addMessage('system', `Context saved to ${data.filename}`, new Date());
+                } else {
+                    addMessage('error', data.error || 'Failed to save context', new Date());
+                }
+            } catch (error) {
+                addMessage('error', 'Failed to save context', new Date());
+            }
+        }
+
+        async function loadContext() {
+            try {
+                const response = await fetch('/api/context/load', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ filename: 'research_context.json' })
+                });
+                
+                const data = await response.json();
+                if (data.status === 'loaded') {
+                    addMessage('system', 'Context loaded successfully!', new Date());
+                    document.getElementById('contextSummary').textContent = data.context_summary;
+                } else {
+                    addMessage('error', data.error || 'Failed to load context', new Date());
+                }
+            } catch (error) {
+                addMessage('error', 'Failed to load context', new Date());
+            }
+        }
+
+        // Auto-resize textarea
+        document.getElementById('commandInput').addEventListener('input', function() {
+            this.style.height = 'auto';
+            this.style.height = Math.min(this.scrollHeight, 150) + 'px';
+        });
+
+        // Close modal when clicking outside
+        document.getElementById('paperModal').addEventListener('click', function(e) {
+            if (e.target === this) {
+                hideAddPaperModal();
+            }
+        });
+    </script>
+</body>
+</html>
